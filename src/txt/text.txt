@@ -1,0 +1,37 @@
+const typeDefs = `#graphql
+  type Query {
+    greet(name: String = "Guest"): String!
+  }
+`;
+
+const resolvers = {
+  Query: {
+    // Add hello resolver here
+    greet: (parent, args: { name?: string }) => {
+      // Access the name from args
+      const name = args.name;
+      return `Hello ${name}!`;
+    },
+  },
+};
+
+/////////////////
+const typeDefs = `#graphql
+  type Query {
+    greet(name: String!, city:String!): String!
+  }
+`;
+
+const resolvers = {
+  Query: {
+    // Add hello resolver here
+    greet: (parent, args: { name: string; city: string }) => {
+      // Access the name from args
+      const name = args.name;
+      const city = args.city;
+      return `Hello ${name} from ${city}!`;
+    },
+  },
+};
+
+//////////////////
