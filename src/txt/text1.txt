@@ -1,0 +1,17 @@
+
+Install Prisma
+npm install -D prisma@6
+
+Install Prisma Client
+npm install @prisma/client@6
+
+Initialize Prisma
+npx prisma init --datasource-provider postgresql
+
+//to validate prisma table added or exist
+npx prisma validate
+
+Create the database table
+npx prisma migrate dev --name init
+
+npm install graphql-tag
