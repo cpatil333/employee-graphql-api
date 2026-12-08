@@ -12,4 +12,14 @@ export const typeDefs = gql`
     employees: [Employee!]!
     employee(employeeId: ID): Employee
   }
+  type Mutation {
+    createEmployee(name: String!, email: String!, salary: Int!): Employee!
+    updateEmployee(
+      employeeId: ID!
+      name: String
+      email: String
+      salary: Int
+    ): Employee!
+    deleteEmployee(employeeId: ID!): Employee!
+  }
 `;
