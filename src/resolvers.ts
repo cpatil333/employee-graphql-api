@@ -1,18 +1,31 @@
 import "dotenv/config";
 import { type PrismaClient, Prisma } from "./generated/prisma/client.js";
+import { DateTimeResolver } from "graphql-scalars";
+import { GraphQLError } from "graphql";
 
+// Add here
+//console.log(DateTimeResolver.parseLiteral.toString());
 type Context = {
   prisma: PrismaClient;
 };
 
 export const resolvers = {
+  DateTime: DateTimeResolver,
   Query: {
     employees: async (
       parent: unknown,
-      args: Record<string, never>,
+      args: { joinedAfter?: Date },
       context: Context,
     ) => {
-      return await context.prisma.employee.findMany();
+      return await context.prisma.employee.findMany({
+        where: {
+          ...(args.joinedAfter && {
+            joinedAt: {
+              gt: args.joinedAfter,
+            },
+          }),
+        },
+      });
     },
 
     employee: async (
@@ -20,26 +33,48 @@ export const resolvers = {
       args: { employeeId: string },
       context: Context,
     ) => {
-      return await context.prisma.employee.findUnique({
-        where: {
-          id: Number(args.employeeId),
-        },
-      });
+      try {
+        const employee = await context.prisma.employee.findUnique({
+          where: {
+            id: Number(args.employeeId),
+          },
+        });
+
+        if (!employee) {
+          throw new GraphQLError("Employee not found!", {
+            extensions: {
+              code: "EMPLOYEE_NOT_FOUND",
+            },
+          });
+        }
+        return employee;
+      } catch (error) {
+        throw error;
+      }
+    },
+
+    currentDate: () => {
+      return new Date();
     },
   },
   Mutation: {
     createEmployee: async (
       parent: unknown,
-      args: { name: string; email: string; salary: number },
+      args: {
+        input: {
+          name: string;
+          email: string;
+          salary: number;
+          status?: "ACTIVE" | "INACTIVE" | "ON_LEAVE";
+        };
+      },
       context: Context,
     ) => {
       try {
         // Existing Prisma create query
         return await context.prisma.employee.create({
           data: {
-            name: args.name,
-            email: args.email,
-            salary: args.salary,
+            ...args.input,
           },
         });
       } catch (error) {
@@ -57,9 +92,12 @@ export const resolvers = {
       parent: unknown,
       args: {
         employeeId: string;
-        name?: string;
-        email?: string;
-        salary?: number;
+        input: {
+          name?: string;
+          email?: string;
+          salary?: number;
+          status: "ACTIVE" | "INACTIVE" | "ON_LEAVE";
+        };
       },
       context: Context,
     ) => {
@@ -75,9 +113,10 @@ export const resolvers = {
         }
 
         const updateData = {
-          ...(args.name !== undefined && { name: args.name }),
-          ...(args.email !== undefined && { email: args.email }),
-          ...(args.salary !== undefined && { salary: args.salary }),
+          ...(args.input.name !== undefined && { name: args.input.name }),
+          ...(args.input.email !== undefined && { email: args.input.email }),
+          ...(args.input.salary !== undefined && { salary: args.input.salary }),
+          ...(args.input.status !== undefined && { status: args.input.status }),
         };
 
         return await context.prisma.employee.update({
