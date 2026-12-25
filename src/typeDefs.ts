@@ -18,6 +18,12 @@ export const typeDefs = gql`
     joinedAt: DateTime!
   }
 
+  type EmployeePagination {
+    employees: [Employee!]!
+    totalCount: Int!
+    totalPages: Int!
+  }
+
   input CreateEmployeeInput {
     name: String!
     email: String!
@@ -29,11 +35,12 @@ export const typeDefs = gql`
     name: String
     email: String
     salary: Int
-    status: EmployeeStatus!
+    status: EmployeeStatus
   }
 
   type Query {
-    employees(joinedAfter: DateTime): [Employee!]!
+    # employees(joinedAfter: DateTime): [Employee!]!
+    employees(joinedAfter: DateTime, page: Int, limit: Int): EmployeePagination!
     employee(employeeId: ID): Employee
     currentDate: DateTime!
   }

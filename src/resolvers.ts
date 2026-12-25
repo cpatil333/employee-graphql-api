@@ -14,18 +14,65 @@ export const resolvers = {
   Query: {
     employees: async (
       parent: unknown,
-      args: { joinedAfter?: Date },
+      args: { joinedAfter?: Date; page?: number; limit?: number },
       context: Context,
     ) => {
-      return await context.prisma.employee.findMany({
-        where: {
-          ...(args.joinedAfter && {
-            joinedAt: {
-              gt: args.joinedAfter,
-            },
-          }),
-        },
+      const page = args.page ?? 1;
+
+      if (page < 1) {
+        throw new GraphQLError("Page must be greater than or equal to 1", {
+          extensions: {
+            code: "VALIDATION_ERROR",
+          },
+        });
+      }
+
+      const limit = args.limit ?? 10;
+
+      if (limit < 1) {
+        throw new GraphQLError("Limit must be greater than or equal to 1", {
+          extensions: {
+            code: "VALIDATION_ERROR",
+          },
+        });
+      }
+
+      if (limit > 100) {
+        throw new GraphQLError("Limit cannot exceed 100!", {
+          extensions: {
+            code: "VALIDATION_ERROR",
+          },
+        });
+      }
+
+      const where = {
+        ...(args.joinedAfter && {
+          joinedAt: {
+            gt: args.joinedAfter,
+          },
+        }),
+      };
+
+      const totalCount = await context.prisma.employee.count({
+        where,
       });
+
+      const totalPages = Math.ceil(totalCount / limit);
+
+      const employees = await context.prisma.employee.findMany({
+        where,
+        orderBy: {
+          id: "asc",
+        },
+        take: limit,
+        skip: (page - 1) * limit,
+      });
+
+      return {
+        employees,
+        totalCount,
+        totalPages,
+      };
     },
 
     employee: async (
@@ -49,7 +96,17 @@ export const resolvers = {
         }
         return employee;
       } catch (error) {
-        throw error;
+        console.error(error);
+
+        if (error instanceof GraphQLError) {
+          throw error;
+        } else {
+          throw new GraphQLError("Something went wrong!", {
+            extensions: {
+              code: "INTERNAL_SERVER_ERROR",
+            },
+          });
+        }
       }
     },
 
@@ -70,6 +127,13 @@ export const resolvers = {
       },
       context: Context,
     ) => {
+      if (args.input.salary <= 0 || args.input.salary === 0) {
+        throw new GraphQLError("Salary must be greater than zero!", {
+          extensions: {
+            code: "VALIDATION_ERROR",
+          },
+        });
+      }
       try {
         // Existing Prisma create query
         return await context.prisma.employee.create({
@@ -83,7 +147,14 @@ export const resolvers = {
           error instanceof Prisma.PrismaClientKnownRequestError &&
           error.code === "P2002"
         ) {
-          throw new Error("An employee with this email already exist!");
+          throw new GraphQLError(
+            "An employee with this email already exists!",
+            {
+              extensions: {
+                code: "DUPLICATE_EMAIL",
+              },
+            },
+          );
         }
         throw error;
       }
@@ -96,22 +167,19 @@ export const resolvers = {
           name?: string;
           email?: string;
           salary?: number;
-          status: "ACTIVE" | "INACTIVE" | "ON_LEAVE";
+          status?: "ACTIVE" | "INACTIVE" | "ON_LEAVE";
         };
       },
       context: Context,
     ) => {
-      try {
-        const existEmployee = await context.prisma.employee.findUnique({
-          where: {
-            id: Number(args.employeeId),
+      if (args.input.salary !== undefined && args.input.salary <= 0) {
+        throw new GraphQLError("Salary must be greater than zero!", {
+          extensions: {
+            code: "VALIDATION_ERROR",
           },
         });
-
-        if (!existEmployee) {
-          throw new Error("Employee does not exist");
-        }
-
+      }
+      try {
         const updateData = {
           ...(args.input.name !== undefined && { name: args.input.name }),
           ...(args.input.email !== undefined && { email: args.input.email }),
@@ -131,8 +199,27 @@ export const resolvers = {
           error instanceof Prisma.PrismaClientKnownRequestError &&
           error.code === "P2025"
         ) {
-          throw new Error("Employee does not exist");
+          throw new GraphQLError("Employee does not exist!", {
+            extensions: {
+              code: "EMPLOYEE_NOT_FOUND",
+            },
+          });
         }
+
+        if (
+          error instanceof Prisma.PrismaClientKnownRequestError &&
+          error.code === "P2002"
+        ) {
+          throw new GraphQLError(
+            "An employee with this email already exists!",
+            {
+              extensions: {
+                code: "DUPLICATE_EMAIL",
+              },
+            },
+          );
+        }
+
         throw error;
       }
     },
@@ -143,16 +230,6 @@ export const resolvers = {
       context: Context,
     ) => {
       try {
-        const existEmployee = await context.prisma.employee.findUnique({
-          where: {
-            id: Number(args.employeeId),
-          },
-        });
-
-        if (!existEmployee) {
-          throw new Error("Employee does not exist");
-        }
-
         return await context.prisma.employee.delete({
           where: {
             id: Number(args.employeeId),
